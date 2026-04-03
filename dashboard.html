@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-database-compat.js"></script>
+    
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | PEERPULSE</title>
+    
+    <script>
+        // --- STEP 2: FIREBASE & CORE LOGIC ---
+        const firebaseConfig = {
+            databaseURL: "https://peerlift-2026-default-rtdb.firebaseio.com"
+        };
+
+        // Initialize Firebase
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const database = firebase.database();
+
+        // User Data
+        const myName = localStorage.getItem('peer_name') || "Aspirant";
+        const myGoal = localStorage.getItem('peer_goal') || "JEE";
+        const myLevel = localStorage.getItem('peer_level') || "Dropper";
+        const myAvatar = localStorage.getItem('peer_avatar') || "Felix";
+
+        // Room ID Generator
+        function getStrictRoomId(chapterName) {
+            const cleanChapter = chapterName.replace(/[^a-zA-Z0-9]/g, '');
+            return `${myGoal}_${myLevel}_${cleanChapter}`;
+        }
+
+        let currentRoomRef = null; 
+        
+        // --- BROADCAST PRESENCE ---
+        function broadcastPresence(chapterName) {
+            const presenceRef = database.ref(`active_peers/${myGoal}/${myLevel}/${chapterName}/${myName}`);
+            presenceRef.set({
+                name: myName,
+                avatar: localStorage.getItem('peer_avatar') || "Felix",
+                lastActive: Date.now()
+            });
+            
+            // Auto-remove when tab closes
+            presenceRef.onDisconnect().remove();
+        }
+    </script>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;800&display=swap');
+        :root { --bg-dark: #020617; --card-bg: rgba(15, 23, 42, 0.6); --accent: #6366f1; --border: rgba(255, 255, 255, 0.08); }
+        body { background-color: var(--bg-dark); color: white; font-family: 'Plus Jakarta Sans', sans-serif; margin: 0; height: 100vh; overflow: hidden; }
+        .subject-tile { background: var(--card-bg); backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: 32px; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: all 0.5s cubic-bezier(0.23, 1, 0.32, 1); cursor: pointer; height: 100%; position: relative; }
+        .subject-tile:hover { border-color: var(--accent); transform: translateY(-12px) scale(1.02); box-shadow: 0 25px 50px -12px rgba(99, 102, 241, 0.4); }
+        .subject-tile i { font-size: 4rem; margin-bottom: 20px; color: #64748b; transition: 0.4s; }
+        .subject-tile:hover i { color: white; transform: scale(1.1); }
+        .subject-tile h2 { font-size: 2.5rem; font-weight: 800; text-transform: uppercase; font-style: italic; }
+        .sidebar { width: 280px; background-color: rgba(0,0,0,0.8); backdrop-filter: blur(20px); border-right: 1px solid var(--border); padding: 40px 24px; display: flex; flex-direction: column; height: 100vh; position: fixed; left: 0; top: 0; z-index: 40; }
+        .stage { flex-grow: 1; padding: 40px 60px; display: flex; flex-direction: column; overflow-y: auto; margin-left: 280px; }
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: rgba(99, 102, 241, 0.3); border-radius: 10px; }
+        .glowing-pill { background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); border-radius: 100px; display: flex; align-items: center; padding: 6px 16px; }
+        .made-with-love { font-size: 8px; font-weight: 900; letter-spacing: 0.2em; color: #6366f1; text-shadow: 0 0 10px rgba(99, 102, 241, 0.5); }
+        .cursor { display: inline-block; width: 2px; height: 14px; background-color: #6366f1; margin-left: 4px; animation: blink 1s infinite; vertical-align: middle; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+    </style>
+</head>
+<body class="flex">
+    <div class="fixed inset-0 z-[-1] bg-[radial-gradient(circle_at_80%_20%,rgba(99,102,241,0.15)_0%,transparent_40%),radial-gradient(circle_at_20%_80%,rgba(16,185,129,0.1)_0%,transparent_40%)]"></div>
+
+    <aside class="sidebar">
+        <div class="flex flex-col h-full">
+            <div class="mb-12">
+                <div class="text-3xl font-black tracking-tighter text-indigo-500 leading-none">PEER<span class="text-white">PULSE</span></div>
+                <div class="text-[10px] font-bold uppercase italic tracking-[0.3em] text-slate-500 mt-2 ml-1">Aspirant Network</div>
+            </div>
+
+            <div class="mb-10 search-container">
+                <div class="bg-indigo-500/10 border border-indigo-500/20 rounded-2xl p-4 group hover:border-indigo-500/50 transition-all">
+                    <div class="text-[9px] font-black text-indigo-400 uppercase tracking-widest mb-2 flex items-center gap-2">
+                        <i class="fas fa-search"></i> 
+                        <span id="typingText"></span><span class="cursor"></span>
+                    </div>
+                    <select id="chapterDropdown" onchange="openChaptersBySearch(this.value)" class="w-full bg-slate-900/80 border border-white/5 rounded-xl px-3 py-2.5 text-[11px] font-bold text-slate-300 focus:outline-none focus:border-indigo-500 cursor-pointer">
+                        <option value="">Select Chapter...</option>
+                    </select>
+                </div>
+            </div>
+
+            <nav class="space-y-6 text-xs font-bold uppercase tracking-[0.3em] text-slate-500 mb-10">
+                <div class="text-white flex items-center gap-3 cursor-pointer group"><i class="fas fa-th-large text-indigo-500"></i> PEER UP</div>
+            </nav>
+
+            <div class="flex-grow overflow-hidden flex flex-col">
+                <div class="text-[9px] font-black text-slate-600 uppercase tracking-[0.3em] mb-4 flex justify-between items-center px-1">
+                    <span>Recent Sessions</span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                </div>
+                <div id="recentSessions" class="space-y-2 custom-scroll pr-2 overflow-y-auto"></div>
+            </div>
+
+            <div onclick="openAvatarPicker()" class="mt-6 mb-6 group relative bg-white/5 p-4 rounded-2xl border border-white/5 hover:border-indigo-500/40 hover:bg-indigo-500/5 transition-all cursor-pointer flex items-center gap-4">
+                <img id="userAvatar" src="" class="w-10 h-10 rounded-xl bg-slate-800 border border-white/10">
+                <div class="min-w-0">
+                    <div id="logName" class="text-[11px] font-black text-white truncate uppercase">...</div>
+                    <div class="text-[8px] text-indigo-400 font-bold uppercase tracking-widest mt-0.5">Avatar Persona</div>
+                </div>
+            </div>
+
+            <div class="text-center py-4">
+                <div class="made-with-love uppercase italic animate-pulse">Made by an aspirant with love ❤️</div>
+            </div>
+        </div>
+    </aside>
+
+    <main class="stage">
+        <header class="flex justify-between items-center mb-10">
+            <div>
+                <h1 class="text-3xl font-black tracking-tighter uppercase italic"> Welcome <span class="text-pink-500">back !</span></h1>
+                <p class="text-slate-500 text-[10px] font-bold uppercase tracking-[0.4em]">Choose your strength to help today!-</p>
+            </div>
+            <div class="glowing-pill">
+                <img id="headerAvatar" src="" class="w-8 h-8 rounded-full bg-slate-800">
+                <span id="uName" class="text-[10px] font-black uppercase text-slate-200 ml-3">...</span>
+            </div>
+        </header>
+
+        <section class="grid grid-cols-3 gap-8" style="height: 60vh;">
+            <div class="subject-tile group" onclick="openChapters('Physics')"><i class="fas fa-atom"></i><h2>Physics</h2></div>
+            <div class="subject-tile group" onclick="openChapters('Chemistry')"><i class="fas fa-flask"></i><h2>Chemistry</h2></div>
+            <div id="dynamicCard" class="subject-tile group"></div>
+        </section>
+    </main>
+
+    <!-- CHAPTER OVERLAY -->
+    <div id="chapterOverlay" class="fixed inset-0 bg-slate-950/90 backdrop-blur-3xl z-50 translate-x-full transition-transform duration-700 flex flex-col p-16 text-white">
+        <div class="flex justify-between items-start mb-16">
+            <h3 class="text-5xl font-black uppercase italic"><span id="activeSubjectDisplay">Subject</span> <span class="text-indigo-500">DOUBTS</span></h3>
+            <button onclick="closeChapters()" class="w-16 h-16 rounded-2xl border border-white/10 flex items-center justify-center hover:bg-red-500/20"><i class="fas fa-times text-xl"></i></button>
+        </div>
+        <div id="chapterList" class="grid grid-cols-3 gap-6 overflow-y-auto custom-scroll"></div>
+    </div>
+
+    <!-- PEER DISCOVERY OVERLAY -->
+    <div id="peerDiscoveryOverlay" class="fixed inset-0 bg-slate-950/98 backdrop-blur-3xl z-[70] translate-y-full transition-transform duration-500 flex items-center justify-center p-8 text-white">
+        <div class="max-w-5xl w-full">
+            <div class="flex justify-between items-end mb-12">
+                <div>
+                    <h3 class="text-4xl font-black uppercase italic tracking-tighter">Connect with <span class="text-indigo-500">Peers</span></h3>
+                    <p class="text-slate-500 text-[10px] font-bold uppercase tracking-[0.4em] mt-2">Solving: <span id="discoveryTopic" class="text-white tracking-normal font-black">...</span></p>
+                </div>
+                <button onclick="closeDiscovery()" class="w-14 h-14 rounded-2xl border border-white/10 flex items-center justify-center hover:bg-red-500/20 transition-all"><i class="fas fa-times text-xl text-white"></i></button>
+            </div>
+            <div id="discoveryGrid" class="grid grid-cols-2 md:grid-cols-4 gap-6"></div>
+        </div>
+    </div>
+
+    <!-- AVATAR PICKER -->
+    <div id="avatarPicker" class="fixed inset-0 bg-slate-950/95 backdrop-blur-3xl z-[100] translate-y-full transition-transform duration-500 flex items-center justify-center p-6 text-white">
+        <div class="max-w-3xl w-full text-center">
+            <h3 class="text-3xl font-black italic uppercase mb-8">Select Friendly <span class="text-indigo-500">Persona</span></h3>
+            <div id="avatarGrid" class="grid grid-cols-4 md:grid-cols-8 gap-4"></div>
+            <button onclick="closeAvatarPicker()" class="mt-8 text-slate-500 uppercase font-black text-xs cursor-pointer hover:text-white">Close</button>
+        </div>
+    </div>
+
+    <!-- LIVE CHAT OVERLAY -->
+<div id="liveChatOverlay" class="fixed inset-0 bg-slate-950/95 backdrop-blur-2xl z-[150] translate-y-full transition-transform duration-500 flex items-center justify-center p-4 md:p-10">
+    <div class="max-w-6xl w-full h-[85vh] bg-white/5 border border-white/10 rounded-[3rem] overflow-hidden flex flex-col md:flex-row shadow-2xl">
+        <div class="w-full md:w-80 bg-black/40 border-r border-white/5 p-8 flex flex-col justify-between">
+            <div>
+                <div class="flex items-center gap-4 mb-8">
+                    <div class="w-12 h-12 rounded-2xl bg-indigo-500/20 flex items-center justify-center">
+                        <i class="fas fa-bolt text-indigo-400"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-[10px] font-black uppercase tracking-widest text-slate-500">Live Session</h3>
+                        <p id="chatTopic" class="text-sm font-bold text-white truncate">Chapter Name</p>
+                    </div>
+                </div>
+                <div class="space-y-6">
+                    <div class="p-4 bg-white/5 rounded-2xl border border-white/5">
+                        <p class="text-[9px] font-black uppercase tracking-widest text-slate-500 mb-3">Connected With</p>
+                        <div class="flex items-center gap-3">
+                            <img id="peerChatAvatar" src="" class="w-10 h-10 rounded-xl bg-slate-800">
+                            <span id="peerChatName" class="text-sm font-bold text-white">...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <button onclick="endSession()" class="w-full py-4 bg-red-500/10 border border-red-500/20 rounded-2xl text-red-500 text-[10px] font-black uppercase tracking-widest hover:bg-red-500 hover:text-white transition-all">End Session</button>
+        </div>
+        
+        <div class="flex-grow flex flex-col bg-slate-900/30">
+            <div id="chatMessages" class="flex-grow p-8 overflow-y-auto custom-scroll space-y-4"></div>
+            
+            <div class="p-6 bg-black/20 border-t border-white/5">
+                <div class="flex items-center gap-4 bg-white/5 border border-white/10 p-2 rounded-[2rem] focus-within:border-indigo-500/50 transition-all">
+                    
+                    <!-- I REMOVED THE IMAGE AND MICROPHONE BUTTONS FROM HERE -->
+                    
+                    <input id="messageInput" type="text" placeholder="Type your doubt..." class="flex-grow bg-transparent border-none outline-none text-sm font-medium px-6 text-white placeholder:text-slate-600">
+                    
+                    <button onclick="sendMessage()" class="w-12 h-12 bg-indigo-600 rounded-full flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                        <i class="fas fa-paper-plane text-white text-sm"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+    <script>
+        const goal = localStorage.getItem('peer_goal') || "JEE";
+        const level = localStorage.getItem('peer_level') || "Dropper";
+        const name = localStorage.getItem('peer_name') || "Aspirant";
+        const avatarBase = "https://api.dicebear.com/8.x/notionists/svg?backgroundColor=0a5b83,67917a,f8766d&seed=";
+        const maleSeeds = ["Felix", "Max", "Oliver", "Jack", "Charlie", "Harry", "Leo", "Milo"];
+        const femaleSeeds = ["Aneka", "Luna", "Maya", "Sasha", "Ruby", "Molly", "Zoe", "Eva"];
+        const allSeeds = [...maleSeeds, ...femaleSeeds];
+
+        const textElement = document.getElementById('typingText');
+        const phrase = "Hey? Clear your doubt!";
+        let index = 0, isDeleting = false;
+        function typeEffect() {
+            const currentText = phrase.substring(0, index);
+            textElement.innerText = currentText;
+            if (!isDeleting && index < phrase.length) { index++; setTimeout(typeEffect, 100); } 
+            else if (isDeleting && index > 0) { index--; setTimeout(typeEffect, 50); } 
+            else { isDeleting = !isDeleting; setTimeout(typeEffect, 1500); }
+        }
+        typeEffect();
+
+        const CHAPTER_DATA = {
+            "Physics": { "11th": ["Units & Measurements", "Motion in a Straight Line", "Motion in a Plane", "Laws of Motion", "Work, Energy & Power", "System of Particles and Rotational Motion", "Gravitation", "Properties of Solids", "Properties of Fluids", "KTG & Thermodynamics", "Oscillations", "Waves"], "12th": ["Electric Charges and Fields", "Electrostatic Potential and Capacitance", "Current Electricity", "Moving Charges and Magnetism", "Magnetism and Matter", "EMI", "Alternating Current", "Electromagnetic Waves", "Ray Optics", "Wave Optics", "Modern Physics", "Semiconductors"] },
+            "Chemistry": { "11th": ["Some Basic Concepts of Chemistry", "Atomic Structure", "Classification of Elements and Periodicity in Properties", "Chemical Bonding and Molecular Structure", "Thermodynamics and Thermochemistry", "Chemical Equilibrium", "Ionic Equillibrium", "Redox Reactions", "Organic Chemistry: Basics", "Hydrocarbons", "Practical Organic Chemistry"], "12th": ["Solutions", "Electrochemistry", "Chemical Kinetics", "D & F Block", "P-block elements", "Coordination Compounds", "Haloalkanes and Haloarenes", "Alcohols,Phenols and Ethers","Aldehydes,Ketones and Carboxylic Acids","Amines", "Biomolecules"] },
+            "Biology": { "11th": ["Living World", "Biological Classification", "Plant Kingdom", "Animal Kingdom", "Morphology of Flowering Plants", "Anatomy of Flowering Plants", "Cell: Unit of Life","Cell Cycle and Cell Division", "Biomolecules", "Photosynthesis in Higher Plants", "Respiration in Plants", "Plant Growth and Development", "Body Fluids and Circulation", "Breathing and Exchange of Gases", "Excretory Products and Elimination", "Neural Control and Coordination", "Chemical Control and Coordination"], "12th": ["Sexual Reproduction in Flowering Plants", "Human Reproduction", "Reproductive Health", "Principles of Inheritance & Variation", "Molecular Basis of Inheritance", "Evolution","Human Health and Diseases", "Biotechnology:Principles and Processes", "Biotechnology: Applications", "Microbes in Human Welfare", "Organisms and Population", "Ecosystem", "Biodiveristy and Conservation"] },
+            "Maths": { "11th": ["Sets", "Relations and Functions", "Trigonometric Functions", "Complex Numbers and Quadratic Equations", "Linear Inequalities", "Permutations and Combinations", "Binomial Theorem", "Sequence and Series", "Straight Lines", "Conic Sections","Introduction to 3D-Gemoetry","Limits and Derivatives", "Statistics", "Probability"  ], "12th": ["Relations & Functions", "Inverse Trigonometric Functions","Matrices", "Determinants", "Continuity and Differentiabilty", "Application of Derivatives","Integrals","Application of Integrals","Differential Equation", "Vector Algebra", "3D Geometry","Linear Programming", "Probability"] }
+        };
+
+        function openChaptersBySearch(value) {
+            if(!value) return;
+            const [sub, ch] = value.split('|');
+            openDiscovery(ch, 'seeking');
+        }
+
+        function openChapters(subject) {
+            document.getElementById('activeSubjectDisplay').innerText = subject;
+            const list = document.getElementById('chapterList'); list.innerHTML = '';
+            const chapters = (level === "11th") ? CHAPTER_DATA[subject]["11th"] : [...CHAPTER_DATA[subject]["11th"], ...CHAPTER_DATA[subject]["12th"]];
+            chapters.forEach(ch => {
+                const card = document.createElement('div');
+                card.className = "p-8 bg-white/5 border border-white/5 rounded-[2rem] hover:bg-indigo-500/10 hover:border-indigo-500/40 transition-all cursor-pointer h-40 flex flex-col justify-between group";
+                card.onclick = () => openDiscovery(ch, 'helping'); 
+                card.innerHTML = `<h4 class="text-lg font-bold text-slate-300 group-hover:text-white">${ch}</h4><div class="flex justify-between items-center"><span class="text-[9px] font-black text-indigo-500 uppercase tracking-widest">Open Live Room →</span><span class="text-[8px] font-bold bg-indigo-500/20 px-2 py-1 rounded-lg text-indigo-300">4 Active</span></div>`;
+                list.appendChild(card);
+            });
+            document.getElementById('chapterOverlay').classList.remove('translate-x-full');
+        }
+
+        function openDiscovery(chapterName, mode) {
+            document.getElementById('discoveryTopic').innerText = chapterName;
+            const grid = document.getElementById('discoveryGrid');
+            grid.innerHTML = '<p class="text-indigo-400 animate-pulse col-span-full text-center">Finding online peers...</p>'; 
+
+            broadcastPresence(chapterName);
+
+            const peersRef = database.ref(`active_peers/${myGoal}/${myLevel}/${chapterName}`);
+
+            peersRef.on('value', (snapshot) => {
+                grid.innerHTML = ''; 
+                const peers = snapshot.val();
+
+                if (!peers || Object.keys(peers).length <= 1) {
+                    grid.innerHTML = '<p class="col-span-full text-center text-slate-500 text-xs uppercase font-black py-10">No peers online for this chapter yet. <br> Be the first to wait!</p>';
+                    return;
+                }
+
+                Object.keys(peers).forEach(key => {
+                    const p = peers[key];
+                    if (p.name === myName) return; 
+
+                    const tile = document.createElement('div');
+                    tile.className = `bg-white/5 border border-indigo-500/10 p-6 rounded-[2.5rem] flex flex-col items-center hover:border-indigo-500/50 transition-all cursor-pointer group relative overflow-hidden`;
+                    tile.innerHTML = `
+                        <div class="absolute top-4 right-4"><span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span></div>
+                        <img src="${avatarBase + p.avatar}" class="w-20 h-20 bg-slate-800 rounded-2xl mb-4 group-hover:scale-105 transition-transform ring-2 ring-indigo-500/20">
+                        <h4 class="text-sm font-black uppercase tracking-tighter text-white">${p.name}</h4>
+                        <p class="text-[8px] text-indigo-400 font-bold uppercase tracking-widest mt-1">Live Now</p>
+                        <button onclick="startHelping('${p.name}', '${p.avatar}')" class="mt-6 w-full bg-indigo-600 text-white py-3 rounded-xl text-[9px] font-black uppercase tracking-[0.2em] hover:opacity-80 transition-all">Connect Now</button>
+                    `;
+                    grid.appendChild(tile);
+                });
+            });
+
+            document.getElementById('peerDiscoveryOverlay').classList.remove('translate-y-full');
+        }
+
+        function startHelping(peerName, peerSeed) {
+            const chapter = document.getElementById('discoveryTopic').innerText;
+            const roomId = getStrictRoomId(chapter);
+            
+            document.getElementById('peerChatName').innerText = peerName;
+            document.getElementById('peerChatAvatar').src = avatarBase + peerSeed;
+            document.getElementById('chatTopic').innerText = chapter;
+            
+            const chatBox = document.getElementById('chatMessages');
+            chatBox.innerHTML = `<div class="text-center py-10"><span class="px-4 py-2 bg-white/5 rounded-full text-[9px] font-black uppercase tracking-[0.3em] text-indigo-400 border border-white/5">Strict Class-Matching Active</span></div>`;
+            
+            if(currentRoomRef) currentRoomRef.off(); 
+            currentRoomRef = database.ref('rooms/' + roomId);
+            
+            currentRoomRef.on('child_added', (snapshot) => {
+                const data = snapshot.val();
+                displayMessage(data.sender, data.text, data.sender === myName);
+            });
+
+            document.getElementById('liveChatOverlay').classList.remove('translate-y-full');
+            closeDiscovery();
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const chapter = document.getElementById('chatTopic').innerText;
+            if (!input.value.trim() || chapter === "...") return;
+
+            const roomId = getStrictRoomId(chapter);
+            database.ref('rooms/' + roomId).push({
+                sender: myName,
+                text: input.value,
+                timestamp: Date.now()
+            });
+            input.value = '';
+        }
+
+        function displayMessage(sender, text, isMe) {
+            const msgContainer = document.getElementById('chatMessages');
+            const msgDiv = document.createElement('div');
+            msgDiv.className = isMe ? "flex justify-end mb-4" : "flex justify-start mb-4";
+            msgDiv.innerHTML = `
+                <div class="max-w-[70%] ${isMe ? 'bg-indigo-600 rounded-tr-none' : 'bg-white/10 rounded-tl-none'} p-4 rounded-[1.5rem] shadow-xl border border-white/5">
+                    ${!isMe ? `<p class="text-[8px] font-black uppercase text-indigo-400 mb-1">${sender}</p>` : ''}
+                    <p class="text-sm font-medium text-white">${text}</p>
+                </div>
+            `;
+            msgContainer.appendChild(msgDiv);
+            msgContainer.scrollTop = msgContainer.scrollHeight;
+        }
+
+        function endSession() {
+            if(confirm("End this live session?")) { 
+                if(currentRoomRef) currentRoomRef.off();
+                document.getElementById('liveChatOverlay').classList.add('translate-y-full'); 
+            }
+        }
+
+        function closeDiscovery() { 
+            document.getElementById('peerDiscoveryOverlay').classList.add('translate-y-full'); 
+        }
+        function closeChapters() { document.getElementById('chapterOverlay').classList.add('translate-x-full'); }
+        function closeAvatarPicker() { document.getElementById('avatarPicker').classList.add('translate-y-full'); }
+        function openAvatarPicker() { document.getElementById('avatarPicker').classList.remove('translate-y-full'); }
+
+        function updateAllAvatars(seed) {
+            const url = avatarBase + seed;
+            localStorage.setItem('peer_avatar', seed);
+            document.getElementById('userAvatar').src = url;
+            document.getElementById('headerAvatar').src = url;
+        }
+
+        document.getElementById('uName').innerText = name;
+        document.getElementById('logName').innerText = name;
+        updateAllAvatars(localStorage.getItem('peer_avatar') || "Felix");
+
+        const dyn = document.getElementById('dynamicCard');
+        dyn.onclick = () => openChapters(goal === 'NEET' ? 'Biology' : 'Maths');
+        dyn.innerHTML = goal === "NEET" ? `<i class="fas fa-dna" style="color:#fb7185"></i><h2>Biology</h2>` : `<i class="fas fa-square-root-variable" style="color:#38bdf8"></i><h2>Maths</h2>`;
+
+        (function populateUI() {
+            const dropdown = document.getElementById('chapterDropdown');
+            const subjects = (goal === "NEET") ? ["Physics", "Chemistry", "Biology"] : ["Physics", "Chemistry", "Maths"];
+            subjects.forEach(sub => {
+                const group = document.createElement('optgroup'); group.label = sub;
+                const chapters = (level === "11th") ? CHAPTER_DATA[sub]["11th"] : [...CHAPTER_DATA[sub]["11th"], ...CHAPTER_DATA[sub]["12th"]];
+                chapters.forEach(ch => {
+                    const opt = document.createElement('option'); opt.value = `${sub}|${ch}`; opt.innerText = ch; group.appendChild(opt);
+                });
+                dropdown.appendChild(group);
+            });
+
+            const gridAv = document.getElementById('avatarGrid');
+            allSeeds.forEach(seed => {
+                const div = document.createElement('div');
+                div.className = "p-2 bg-white/5 rounded-xl cursor-pointer hover:scale-110 transition-transform hover:bg-indigo-500/20";
+                div.onclick = () => { updateAllAvatars(seed); closeAvatarPicker(); };
+                div.innerHTML = `<img src="${avatarBase + seed}">`;
+                gridAv.appendChild(div);
+            });
+        })();
+
+        document.getElementById('messageInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
+    </script>
+</body>
+</html>
